@@ -242,8 +242,10 @@ REPEAT_PRESET = "# name: Repeat\n# enabled: 1\n# repeat: 1\n\nreset ro.allow.moc
 
 # The modules {security_patch} / {vendor_patch} follow: Play Integrity Fork's
 # config, and TEESimulator's config and harvest. A path ending in / is a
-# directory.
-PIF_DIR = "/data/adb/modules/playintegrityfix"
+# directory. Play Integrity Fork was renamed; a device that hasn't updated
+# across the rename still has it under the old id.
+PIF_DIR = "/data/adb/modules/playintegrityfork"
+PIF_OLD_DIR = "/data/adb/modules/playintegrityfix"
 PIF_PROP = (
     "MANUFACTURER=Google\nMODEL=Pixel\nSECURITY_PATCH=2025-10-05\n"
     "#ro.build.version.security_patch=2025-10-05\nspoofBuild=1\n"
@@ -292,8 +294,11 @@ SCENARIOS = {
     "teesim": {"enable": ["52-security-patch.prop"], "add": {"77-tokens.prop": CUSTOM["77-tokens.prop"]}, "date": "2026-11-03",
                "files": {f"{PIF_DIR}/custom.pif.prop": "SECURITY_PATCH=\n", SIM_DIR: "",
                          SIM_CONFIG: sim_config("2025-11-05", "YYYY-MM-05", ["com.google.android.gms"])}},
+    "pif-old-id": {"enable": ["52-security-patch.prop"],
+                   "files": {f"{PIF_OLD_DIR}/custom.pif.json": '{\n  "SECURITY_PATCH": "2025-07-05",\n  //"ro.build.version.security_patch": "2025-07-05",\n  "spoofBuild": "1"\n}\n'}},
     "teesim-harvested": {"enable": ["52-security-patch.prop"],
-                         "files": {f"{PIF_DIR}/custom.pif.prop": PIF_PROP, f"{PIF_DIR}/disable": "", SIM_DIR: "",
+                         "files": {f"{PIF_DIR}/custom.pif.prop": PIF_PROP, f"{PIF_DIR}/disable": "",
+                                   f"{PIF_OLD_DIR}/custom.pif.prop": PIF_PROP, f"{PIF_OLD_DIR}/remove": "", SIM_DIR: "",
                                    SIM_CONFIG: sim_config("today", "today", ["com.android.vending"]), SIM_HARVEST: HARVEST}},
 }
 

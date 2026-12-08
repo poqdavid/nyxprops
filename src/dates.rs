@@ -210,7 +210,8 @@ mod tests {
         }
     }
 
-    const PIF: &str = "/data/adb/modules/playintegrityfix";
+    const PIF: &str = "/data/adb/modules/playintegrityfork";
+    const PIF_OLD: &str = "/data/adb/modules/playintegrityfix";
     const SIM: &str = "/data/adb/modules/teesim/";
     const SIM_CONFIG: &str = "/data/adb/teesim/config.json";
     const SIM_HARVEST: &str = "/data/adb/teesim/harvested.json";
@@ -258,8 +259,8 @@ mod tests {
         assert_eq!(
             notes(&d),
             [
-                "[prop_dates] security_patch=2025-10-05 from Play Integrity Fork (custom.pif.prop)",
-                "[prop_dates] vendor_patch=2025-10-05 from Play Integrity Fork (custom.pif.prop)",
+                "[prop_dates] security_patch=2025-10-05 from Play Integrity Fork (playintegrityfork/custom.pif.prop)",
+                "[prop_dates] vendor_patch=2025-10-05 from Play Integrity Fork (playintegrityfork/custom.pif.prop)",
             ]
         );
     }
@@ -270,7 +271,7 @@ mod tests {
             "pifjson",
             &[
                 (
-                    &format!("{PIF}/custom.pif.json"),
+                    &format!("{PIF_OLD}/custom.pif.json"),
                     "// comment\n{\"ro.build.version.security_patch\": \"2025-09-05\"}",
                 ),
                 (SIM, ""),
@@ -307,7 +308,7 @@ mod tests {
         assert_eq!(pair(&d), ("2026-11-01", "2026-11-05"));
         assert_eq!(
             notes(&d),
-            ["[prop_dates_warn] Play Integrity Fork's pif.prop has no SECURITY_PATCH; using the clock"]
+            ["[prop_dates_warn] Play Integrity Fork's playintegrityfork/pif.prop has no SECURITY_PATCH; using the clock"]
         );
 
         let bad = Root::new(
@@ -322,8 +323,67 @@ mod tests {
         assert_eq!(pair(&d), ("2025-08-05", "2025-08-05"));
         assert_eq!(
             notes(&d)[0],
-            "[prop_dates_warn] Play Integrity Fork's SECURITY_PATCH in pif.prop isn't a YYYY-MM-DD date: 2025-10; using TEESimulator"
+            "[prop_dates_warn] Play Integrity Fork's SECURITY_PATCH in playintegrityfork/pif.prop isn't a YYYY-MM-DD date: 2025-10; \
+             using TEESimulator"
         );
+    }
+
+    #[test]
+    fn pif_module_ids() {
+        let prop = |date: &str| format!("SECURITY_PATCH={date}\n");
+        let from = |d: &Dates| d.notes[0].1.rsplit_once('(').map(|(_, f)| f.trim_end_matches(')').to_string());
+
+        // An install from before the rename.
+        let old = Root::new("pifold", &[(&format!("{PIF_OLD}/custom.pif.prop"), &prop("2025-07-05"))]);
+        let d = old.dates("2026-11-09");
+        assert_eq!(pair(&d), ("2025-07-05", "2025-07-05"));
+        assert_eq!(from(&d).as_deref(), Some("playintegrityfix/custom.pif.prop"));
+
+        // Both enabled: the renamed module is the one Zygisk loads.
+        let both = Root::new(
+            "pifboth",
+            &[
+                (&format!("{PIF}/pif.prop"), &prop("2025-10-05")),
+                (&format!("{PIF_OLD}/pif.prop"), &prop("2025-07-05")),
+            ],
+        );
+        assert_eq!(pair(&both.dates("2026-11-09")), ("2025-10-05", "2025-10-05"));
+
+        // The renamed module switched off: the old one still runs.
+        let off = Root::new(
+            "pifnewoff",
+            &[
+                (&format!("{PIF}/disable"), ""),
+                (&format!("{PIF}/pif.prop"), &prop("2025-10-05")),
+                (&format!("{PIF_OLD}/pif.prop"), &prop("2025-07-05")),
+            ],
+        );
+        assert_eq!(pair(&off.dates("2026-11-09")), ("2025-07-05", "2025-07-05"));
+
+        // An enabled renamed module without a config doesn't fall back to the
+        // old folder: it reads only its own.
+        let bare = Root::new(
+            "pifbare",
+            &[(&format!("{PIF}/"), ""), (&format!("{PIF_OLD}/pif.prop"), &prop("2025-07-05"))],
+        );
+        let d = bare.dates("2026-11-09");
+        assert_eq!(pair(&d), ("2026-11-01", "2026-11-05"));
+        assert_eq!(
+            notes(&d),
+            ["[prop_dates_warn] Play Integrity Fork (playintegrityfork) has no pif.prop or pif.json; using the clock"]
+        );
+
+        // The old folder marked for removal by the renamed module's installer.
+        let removed = Root::new(
+            "pifremoved",
+            &[
+                (&format!("{PIF_OLD}/remove"), ""),
+                (&format!("{PIF_OLD}/pif.prop"), &prop("2025-07-05")),
+            ],
+        );
+        let d = removed.dates("2026-11-09");
+        assert_eq!(pair(&d), ("2026-11-01", "2026-11-05"));
+        assert!(d.notes.is_empty());
     }
 
     #[test]

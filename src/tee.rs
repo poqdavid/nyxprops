@@ -8,7 +8,12 @@ use crate::json::{self, Syntax, Value};
 
 const MODULES: &str = "/data/adb/modules";
 
-const PIF_ID: &str = "playintegrityfix";
+/// Play Integrity Fork's module ids, current first. It moved to
+/// playintegrityfork to be listed in the KernelSU module repo, and only reads
+/// its config from that folder since. A device that hasn't updated across the
+/// rename still runs it from playintegrityfix, so that folder is read when no
+/// enabled playintegrityfork is there.
+const PIF_IDS: [&str; 2] = ["playintegrityfork", "playintegrityfix"];
 /// The files Play Integrity Fork loads, in the order it tries them.
 const PIF_FILES: [&str; 4] = ["custom.pif.prop", "custom.pif.json", "pif.prop", "pif.json"];
 /// Where it can carry the OS patch date: its Build field first, then the
@@ -66,7 +71,8 @@ fn module_active(root: &str, id: &str) -> bool {
 
 /// Play Integrity Fork's OS patch date.
 pub struct Pif {
-    /// The config file it came from.
+    /// The config file it came from, as `<module id>/<file>`: with two
+    /// possible folders, the log has to say which install was read.
     pub file: String,
     pub date: Ymd,
 }
@@ -74,14 +80,13 @@ pub struct Pif {
 /// Play Integrity Fork's patch date. `None` when the module isn't installed
 /// and enabled; `Err` says why an installed one gives no date.
 pub fn pif(root: &str) -> Option<Result<Pif, String>> {
-    if !module_active(root, PIF_ID) {
-        return None;
-    }
-    let dir = format!("{root}{MODULES}/{PIF_ID}");
-    let Some(file) = PIF_FILES.iter().find(|f| fsx::is_file(&format!("{dir}/{f}"))) else {
-        return Some(Err("Play Integrity Fork has no pif.prop or pif.json".to_string()));
+    let id = PIF_IDS.iter().find(|id| module_active(root, id))?;
+    let dir = format!("{root}{MODULES}/{id}");
+    let Some(name) = PIF_FILES.iter().find(|f| fsx::is_file(&format!("{dir}/{f}"))) else {
+        return Some(Err(format!("Play Integrity Fork ({id}) has no pif.prop or pif.json")));
     };
-    let text = fsx::read_to_string(&format!("{dir}/{file}")).unwrap_or_default();
+    let file = format!("{id}/{name}");
+    let text = fsx::read_to_string(&format!("{dir}/{name}")).unwrap_or_default();
     let fields = pif_fields(&text);
     // A repeated key: the last one counts, and an empty value is skipped.
     let found = PIF_KEYS.iter().find_map(|k| {
@@ -91,10 +96,7 @@ pub fn pif(root: &str) -> Option<Result<Pif, String>> {
     Some(match found {
         None => Err(format!("Play Integrity Fork's {file} has no SECURITY_PATCH")),
         Some((key, v)) => match Ymd::parse(v) {
-            Some(date) => Ok(Pif {
-                file: file.to_string(),
-                date,
-            }),
+            Some(date) => Ok(Pif { file, date }),
             None => Err(format!("Play Integrity Fork's {key} in {file} isn't a YYYY-MM-DD date: {v}")),
         },
     })

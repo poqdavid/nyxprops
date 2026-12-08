@@ -23,7 +23,9 @@ not need SuSFS.
 * **Patch dates that match the TEE:** `{security_patch}` and `{vendor_patch}`
   follow the patch levels key attestation reports, so the properties and the
   TEE agree. With [Play Integrity Fork](https://github.com/osm0sis/PlayIntegrityFork)
-  installed, both are its `SECURITY_PATCH`, read from the config it loads.
+  installed, both are its `SECURITY_PATCH`, read from the config it loads
+  (module id `playintegrityfork`, or `playintegrityfix` on an install from
+  before its rename).
   Otherwise, with [TEESimulator](https://github.com/JingMatrix/TEESimulator),
   they are the system and vendor levels of the profile that serves Google
   Play services, resolved as TEESimulator resolves them, or the levels it
